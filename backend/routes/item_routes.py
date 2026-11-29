@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, request
+from utils.validation_utils import validate_item_data
 
 item_bp = Blueprint(
     "items",
@@ -29,61 +30,51 @@ def get_found_items():
         "success": True,
         "message": "Found items endpoint is ready"
     }), 200
+
+
 @item_bp.route("/lost", methods=["POST"])
 def report_lost_item():
 
     data = request.get_json()
 
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
             "message": "Request body must contain JSON data"
         }), 400
 
-    required_fields = [
-        "item_name",
-        "category",
-        "description",
-        "location",
-        "lost_date"
-    ]
+    is_valid, message = validate_item_data(data, "lost")
 
-    for field in required_fields:
-        if not data.get(field):
-            return jsonify({
-                "success": False,
-                "message": f"{field} is required"
-            }), 400
+    if not is_valid:
+        return jsonify({
+            "success": False,
+            "message": message
+        }), 400
 
     return jsonify({
         "success": True,
         "message": "Lost item details validated successfully"
     }), 200
+
+
 @item_bp.route("/found", methods=["POST"])
 def report_found_item():
 
     data = request.get_json()
 
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
             "message": "Request body must contain JSON data"
         }), 400
 
-    required_fields = [
-        "item_name",
-        "category",
-        "description",
-        "location",
-        "found_date"
-    ]
+    is_valid, message = validate_item_data(data, "found")
 
-    for field in required_fields:
-        if not data.get(field):
-            return jsonify({
-                "success": False,
-                "message": f"{field} is required"
-            }), 400
+    if not is_valid:
+        return jsonify({
+            "success": False,
+            "message": message
+        }), 400
 
     return jsonify({
         "success": True,
