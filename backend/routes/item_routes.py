@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 from utils.validation_utils import validate_item_data
-
+from utils.db_connection import get_db_connection
 item_bp = Blueprint(
     "items",
     __name__,
@@ -15,21 +15,67 @@ def test_items():
         "message": "CampusTrace Lost & Found API is working!"
     }), 200
 
-
 @item_bp.route("/lost", methods=["GET"])
 def get_lost_items():
-    return jsonify({
-        "success": True,
-        "message": "Lost items endpoint is ready"
-    }), 200
+    connection = get_db_connection()
 
+    if not connection:
+        return jsonify({
+            "success": False,
+            "message": "Database connection failed"
+        }), 500
+
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("SELECT * FROM lost_items ORDER BY created_at DESC")
+        items = cursor.fetchall()
+
+        return jsonify({
+            "success": True,
+            "items": items
+        }), 200
+
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "message": str(error)
+        }), 500
+
+    finally:
+        cursor.close()
+        connection.close()
 
 @item_bp.route("/found", methods=["GET"])
 def get_found_items():
-    return jsonify({
-        "success": True,
-        "message": "Found items endpoint is ready"
-    }), 200
+    connection = get_db_connection()
+
+    if not connection:
+        return jsonify({
+            "success": False,
+            "message": "Database connection failed"
+        }), 500
+
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute("SELECT * FROM found_items ORDER BY created_at DESC")
+        items = cursor.fetchall()
+
+        return jsonify({
+            "success": True,
+            "items": items
+        }), 200
+
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "message": str(error)
+        }), 500
+
+    finally:
+        cursor.close()
+        connection.close()
 
 
 @item_bp.route("/lost", methods=["POST"])
