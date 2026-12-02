@@ -1,3 +1,4 @@
+
 from flask import Blueprint, jsonify, request
 from datetime import date, datetime, time, timedelta
 
@@ -155,6 +156,14 @@ def report_lost_item():
             "message": "user_id must be a valid positive integer"
         }), 400
 
+    private_features = data.get("distinguishing_features")
+
+    if private_features is not None and not isinstance(private_features, str):
+        return jsonify({
+            "success": False,
+            "message": "distinguishing_features must be text"
+        }), 400
+
     connection = get_db_connection()
 
     if not connection:
@@ -184,9 +193,18 @@ def report_lost_item():
             )
         )
 
-        connection.commit()
-
         item_id = cursor.lastrowid
+
+        # Save private distinguishing features separately
+        if isinstance(private_features, str) and private_features.strip():
+            cursor.execute(
+                """INSERT INTO private_item_details
+                (lost_item_id, distinguishing_features)
+                VALUES (%s, %s)""",
+                (item_id, private_features.strip())
+            )
+
+        connection.commit()
 
         return jsonify({
             "success": True,
@@ -248,6 +266,14 @@ def report_found_item():
             "message": "user_id must be a valid positive integer"
         }), 400
 
+    private_features = data.get("distinguishing_features")
+
+    if private_features is not None and not isinstance(private_features, str):
+        return jsonify({
+            "success": False,
+            "message": "distinguishing_features must be text"
+        }), 400
+
     connection = get_db_connection()
 
     if not connection:
@@ -277,9 +303,18 @@ def report_found_item():
             )
         )
 
-        connection.commit()
-
         item_id = cursor.lastrowid
+
+        # Save private distinguishing features separately
+        if isinstance(private_features, str) and private_features.strip():
+            cursor.execute(
+                """INSERT INTO private_item_details
+                (found_item_id, distinguishing_features)
+                VALUES (%s, %s)""",
+                (item_id, private_features.strip())
+            )
+
+        connection.commit()
 
         return jsonify({
             "success": True,
