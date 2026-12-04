@@ -1,0 +1,49 @@
+:root {
+  /* Warm paper surfaces and a restrained campus green palette */
+  --bg-canvas: #f7f7f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2f4ee;
+  --bg-hover: #f8f9f5;
+
+  --border-subtle: #e4e8df;
+  --border-input: #cfd6cb;
+  --border-strong: #b4c0b1;
+
+  --ink-primary: #18271f;
+  --ink-secondary: #415147;
+  --ink-muted: #738078;
+  --ink-placeholder: #98a29a;
+
+  --accent-primary: #285a43;
+  --accent-primary-hover: #1f4936;
+  --accent-tint: #edf3ed;
+  --accent-ring: rgba(40, 90, 67, 0.15);
+
+  --lost-bg: #fff5e9;
+  --lost-border: #f0d7b5;
+  --lost-text: #9a531c;
+  --lost-dot: #c77a32;
+
+  --found-bg: #edf5ef;
+  --found-border: #c8ddcc;
+  --found-text: #326341;
+  --found-dot: #548a61;
+
+  --error-bg: #fff0ed;
+  --error-border: #f2c8bf;
+  --error-text: #9c3d31;
+
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 13px;
+  --shadow-xs: 0 1px 2px rgba(24, 39, 31, 0.05);
+  --shadow-card: 0 1px 2px rgba(24, 39, 31, 0.04), 0 5px 16px rgba(24, 39, 31, 0.035);
+  --shadow-panel: 0 18px 46px rgba(24, 39, 31, 0.16), 0 3px 10px rgba(24, 39, 31, 0.06);
+
+  --container-max: 1320px;
+  --nav-height: 72px;
+}

@@ -1,5 +1,6 @@
 from flask import Blueprint, jsonify, request
-from utils.db_connection import get_db_connection
+from mysql.connector import Error as MySQLError, errorcode
+from utils.db_connection import format_mysql_error, get_db_connection_with_error
 from utils.auth_utils import hash_password, verify_password
 
 user_bp = Blueprint(
@@ -19,19 +20,19 @@ def test_users():
 
 @user_bp.route("/register", methods=["POST"])
 def register_user():
-
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
-            "message": "Request body must contain JSON data"
+            "message": "Request body must contain valid JSON data"
         }), 400
 
     required_fields = ["full_name", "email", "password"]
 
     for field in required_fields:
-        if not data.get(field):
+        value = data.get(field)
+        if not isinstance(value, str) or not value:
             return jsonify({
                 "success": False,
                 "message": f"{field} is required"
@@ -47,19 +48,25 @@ def register_user():
             "message": "Full name cannot be empty"
         }), 400
 
+    if not email or "@" not in email:
+        return jsonify({
+            "success": False,
+            "message": "A valid email address is required"
+        }), 400
+
     if len(password) < 8:
         return jsonify({
             "success": False,
             "message": "Password must contain at least 8 characters"
         }), 400
 
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor()
 
@@ -72,7 +79,6 @@ def register_user():
         )
 
         connection.commit()
-
         user_id = cursor.lastrowid
 
         return jsonify({
@@ -81,22 +87,32 @@ def register_user():
             "user": {
                 "user_id": user_id,
                 "full_name": full_name,
-                "email": email
+                "email": email,
+                "role": "user"
             }
         }), 201
 
-    except Exception as error:
+    except MySQLError as error:
         connection.rollback()
 
-        if "Duplicate entry" in str(error):
+        if error.errno == errorcode.ER_DUP_ENTRY or "Duplicate entry" in str(error):
             return jsonify({
                 "success": False,
                 "message": "This email is already registered"
             }), 409
 
+        print("Registration database error:", error)
         return jsonify({
             "success": False,
-            "message": "Registration failed"
+            "message": f"Registration failed: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        connection.rollback()
+        print("Registration unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Registration failed due to an unexpected server error"
         }), 500
 
     finally:
@@ -106,17 +122,25 @@ def register_user():
 
 @user_bp.route("/login", methods=["POST"])
 def login_user():
-
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
-            "message": "Request body must contain JSON data"
+            "message": "Request body must contain valid JSON data"
         }), 400
 
-    email = data.get("email", "").strip().lower()
-    password = data.get("password", "")
+    raw_email = data.get("email")
+    raw_password = data.get("password")
+
+    if not isinstance(raw_email, str) or not isinstance(raw_password, str):
+        return jsonify({
+            "success": False,
+            "message": "Email and password must be text values"
+        }), 400
+
+    email = raw_email.strip().lower()
+    password = raw_password
 
     if not email or not password:
         return jsonify({
@@ -124,13 +148,13 @@ def login_user():
             "message": "Email and password are required"
         }), 400
 
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor(dictionary=True)
 
@@ -148,7 +172,7 @@ def login_user():
                 "message": "Invalid email or password"
             }), 401
 
-        if user["account_status"] != "active":
+        if user.get("account_status") != "active":
             return jsonify({
                 "success": False,
                 "message": "Your account is not active"
@@ -161,14 +185,22 @@ def login_user():
                 "user_id": user["user_id"],
                 "full_name": user["full_name"],
                 "email": user["email"],
-                "role": user["role"]
+                "role": user.get("role", "user")
             }
         }), 200
 
-    except Exception:
+    except MySQLError as error:
+        print("Login database error:", error)
         return jsonify({
             "success": False,
-            "message": "Login failed"
+            "message": f"Login failed: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        print("Login unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Login failed due to an unexpected server error"
         }), 500
 
     finally:

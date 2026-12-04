@@ -1,10 +1,13 @@
-
-from flask import Blueprint, jsonify, request
 from datetime import date, datetime, time, timedelta
+from flask import Blueprint, jsonify, request
+from mysql.connector import Error as MySQLError, errorcode
 
-from utils.validation_utils import validate_item_data
-from utils.db_connection import get_db_connection
-
+from utils.db_connection import format_mysql_error, get_db_connection_with_error
+from utils.validation_utils import (
+    validate_item_data,
+    validate_optional_string,
+    validate_optional_time,
+)
 
 item_bp = Blueprint(
     "items",
@@ -13,19 +16,32 @@ item_bp = Blueprint(
 )
 
 
-# Convert MySQL values into JSON-safe values
 def serialize_items(items):
-
+    """Convert MySQL date/time values into JSON-safe ISO strings."""
     for item in items:
         for key, value in item.items():
-
             if isinstance(value, timedelta):
-                item[key] = str(value)
-
+                total_seconds = int(value.total_seconds())
+                hours, remainder = divmod(total_seconds, 3600)
+                minutes, seconds = divmod(remainder, 60)
+                item[key] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
             elif isinstance(value, (datetime, date, time)):
                 item[key] = value.isoformat()
-
     return items
+
+
+def parse_user_id(data):
+    """Validate and parse user_id as a positive integer."""
+    raw_user_id = data.get("user_id")
+    if raw_user_id is None or isinstance(raw_user_id, bool):
+        return None, "user_id is required"
+    try:
+        user_id = int(raw_user_id)
+        if user_id <= 0:
+            raise ValueError
+        return user_id, None
+    except (ValueError, TypeError):
+        return None, "user_id must be a valid positive integer"
 
 
 @item_bp.route("/test", methods=["GET"])
@@ -36,39 +52,74 @@ def test_items():
     }), 200
 
 
-# GET Lost Items
+@item_bp.route("", methods=["GET"])
+@item_bp.route("/", methods=["GET"])
+def get_all_items():
+    """Return combined lost and found items for registry consumers."""
+    connection, db_error = get_db_connection_with_error()
+    if not connection:
+        return jsonify({
+            "success": False,
+            "message": db_error or "Database connection failed"
+        }), 503
+
+    cursor = connection.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT * FROM lost_items ORDER BY created_at DESC")
+        lost_items = serialize_items(cursor.fetchall())
+
+        cursor.execute("SELECT * FROM found_items ORDER BY created_at DESC")
+        found_items = serialize_items(cursor.fetchall())
+
+        return jsonify({
+            "success": True,
+            "lost_items": lost_items,
+            "found_items": found_items,
+        }), 200
+    except MySQLError as error:
+        print("Combined items retrieval error:", error)
+        return jsonify({
+            "success": False,
+            "message": f"Failed to retrieve registry items: {format_mysql_error(error)}"
+        }), 500
+    finally:
+        cursor.close()
+        connection.close()
+
+
 @item_bp.route("/lost", methods=["GET"])
 def get_lost_items():
-
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor(dictionary=True)
 
     try:
-        cursor.execute(
-            "SELECT * FROM lost_items ORDER BY created_at DESC"
-        )
-
-        items = cursor.fetchall()
-        items = serialize_items(items)
+        cursor.execute("SELECT * FROM lost_items ORDER BY created_at DESC")
+        items = serialize_items(cursor.fetchall())
 
         return jsonify({
             "success": True,
             "items": items
         }), 200
 
-    except Exception as error:
+    except MySQLError as error:
         print("Lost items retrieval error:", error)
-
         return jsonify({
             "success": False,
-            "message": "Failed to retrieve lost items"
+            "message": f"Failed to retrieve lost items: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        print("Lost items unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Failed to retrieve lost items due to a server error"
         }), 500
 
     finally:
@@ -76,39 +127,39 @@ def get_lost_items():
         connection.close()
 
 
-# GET Found Items
 @item_bp.route("/found", methods=["GET"])
 def get_found_items():
-
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor(dictionary=True)
 
     try:
-        cursor.execute(
-            "SELECT * FROM found_items ORDER BY created_at DESC"
-        )
-
-        items = cursor.fetchall()
-        items = serialize_items(items)
+        cursor.execute("SELECT * FROM found_items ORDER BY created_at DESC")
+        items = serialize_items(cursor.fetchall())
 
         return jsonify({
             "success": True,
             "items": items
         }), 200
 
-    except Exception as error:
+    except MySQLError as error:
         print("Found items retrieval error:", error)
-
         return jsonify({
             "success": False,
-            "message": "Failed to retrieve found items"
+            "message": f"Failed to retrieve found items: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        print("Found items unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Failed to retrieve found items due to a server error"
         }), 500
 
     finally:
@@ -116,61 +167,42 @@ def get_found_items():
         connection.close()
 
 
-# POST Lost Item
 @item_bp.route("/lost", methods=["POST"])
 def report_lost_item():
-
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
-            "message": "Request body must contain JSON data"
+            "message": "Request body must contain valid JSON data"
         }), 400
 
     is_valid, message = validate_item_data(data, "lost")
-
     if not is_valid:
         return jsonify({
             "success": False,
             "message": message
         }), 400
 
-    user_id = data.get("user_id")
-
-    if not user_id:
+    user_id, user_err = parse_user_id(data)
+    if user_err:
         return jsonify({
             "success": False,
-            "message": "user_id is required"
+            "message": user_err
         }), 400
 
-    try:
-        user_id = int(user_id)
+    _, brand, _ = validate_optional_string(data, "brand")
+    _, colour, _ = validate_optional_string(data, "colour")
+    _, lost_time, _ = validate_optional_time(data.get("lost_time"), "lost_time")
+    _, private_features, _ = validate_optional_string(data, "distinguishing_features")
 
-        if user_id <= 0:
-            raise ValueError
-
-    except (ValueError, TypeError):
-        return jsonify({
-            "success": False,
-            "message": "user_id must be a valid positive integer"
-        }), 400
-
-    private_features = data.get("distinguishing_features")
-
-    if private_features is not None and not isinstance(private_features, str):
-        return jsonify({
-            "success": False,
-            "message": "distinguishing_features must be text"
-        }), 400
-
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor()
 
@@ -184,24 +216,23 @@ def report_lost_item():
                 user_id,
                 data["item_name"].strip(),
                 data["category"].strip(),
-                data.get("brand") or None,
-                data.get("colour") or None,
+                brand,
+                colour,
                 data["description"].strip(),
-                data["lost_date"],
-                data.get("lost_time") or None,
+                data["lost_date"].strip(),
+                lost_time,
                 data["location"].strip()
             )
         )
 
         item_id = cursor.lastrowid
 
-        # Save private distinguishing features separately
-        if isinstance(private_features, str) and private_features.strip():
+        if private_features:
             cursor.execute(
                 """INSERT INTO private_item_details
                 (lost_item_id, distinguishing_features)
                 VALUES (%s, %s)""",
-                (item_id, private_features.strip())
+                (item_id, private_features)
             )
 
         connection.commit()
@@ -212,13 +243,27 @@ def report_lost_item():
             "lost_item_id": item_id
         }), 201
 
-    except Exception as error:
+    except MySQLError as error:
         connection.rollback()
         print("Lost item insertion error:", error)
 
+        if error.errno in (errorcode.ER_NO_REFERENCED_ROW, errorcode.ER_NO_REFERENCED_ROW_2):
+            return jsonify({
+                "success": False,
+                "message": "Invalid user_id: user account does not exist"
+            }), 400
+
         return jsonify({
             "success": False,
-            "message": "Failed to save lost item"
+            "message": f"Failed to save lost item: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        connection.rollback()
+        print("Lost item unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Failed to save lost item due to an unexpected server error"
         }), 500
 
     finally:
@@ -226,61 +271,42 @@ def report_lost_item():
         connection.close()
 
 
-# POST Found Item
 @item_bp.route("/found", methods=["POST"])
 def report_found_item():
-
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
         return jsonify({
             "success": False,
-            "message": "Request body must contain JSON data"
+            "message": "Request body must contain valid JSON data"
         }), 400
 
     is_valid, message = validate_item_data(data, "found")
-
     if not is_valid:
         return jsonify({
             "success": False,
             "message": message
         }), 400
 
-    user_id = data.get("user_id")
-
-    if not user_id:
+    user_id, user_err = parse_user_id(data)
+    if user_err:
         return jsonify({
             "success": False,
-            "message": "user_id is required"
+            "message": user_err
         }), 400
 
-    try:
-        user_id = int(user_id)
+    _, brand, _ = validate_optional_string(data, "brand")
+    _, colour, _ = validate_optional_string(data, "colour")
+    _, found_time, _ = validate_optional_time(data.get("found_time"), "found_time")
+    _, private_features, _ = validate_optional_string(data, "distinguishing_features")
 
-        if user_id <= 0:
-            raise ValueError
-
-    except (ValueError, TypeError):
-        return jsonify({
-            "success": False,
-            "message": "user_id must be a valid positive integer"
-        }), 400
-
-    private_features = data.get("distinguishing_features")
-
-    if private_features is not None and not isinstance(private_features, str):
-        return jsonify({
-            "success": False,
-            "message": "distinguishing_features must be text"
-        }), 400
-
-    connection = get_db_connection()
+    connection, db_error = get_db_connection_with_error()
 
     if not connection:
         return jsonify({
             "success": False,
-            "message": "Database connection failed"
-        }), 500
+            "message": db_error or "Database connection failed"
+        }), 503
 
     cursor = connection.cursor()
 
@@ -294,24 +320,23 @@ def report_found_item():
                 user_id,
                 data["item_name"].strip(),
                 data["category"].strip(),
-                data.get("brand") or None,
-                data.get("colour") or None,
+                brand,
+                colour,
                 data["description"].strip(),
-                data["found_date"],
-                data.get("found_time") or None,
+                data["found_date"].strip(),
+                found_time,
                 data["location"].strip()
             )
         )
 
         item_id = cursor.lastrowid
 
-        # Save private distinguishing features separately
-        if isinstance(private_features, str) and private_features.strip():
+        if private_features:
             cursor.execute(
                 """INSERT INTO private_item_details
                 (found_item_id, distinguishing_features)
                 VALUES (%s, %s)""",
-                (item_id, private_features.strip())
+                (item_id, private_features)
             )
 
         connection.commit()
@@ -322,13 +347,27 @@ def report_found_item():
             "found_item_id": item_id
         }), 201
 
-    except Exception as error:
+    except MySQLError as error:
         connection.rollback()
         print("Found item insertion error:", error)
 
+        if error.errno in (errorcode.ER_NO_REFERENCED_ROW, errorcode.ER_NO_REFERENCED_ROW_2):
+            return jsonify({
+                "success": False,
+                "message": "Invalid user_id: user account does not exist"
+            }), 400
+
         return jsonify({
             "success": False,
-            "message": "Failed to save found item"
+            "message": f"Failed to save found item: {format_mysql_error(error)}"
+        }), 500
+
+    except Exception as error:
+        connection.rollback()
+        print("Found item unexpected error:", error)
+        return jsonify({
+            "success": False,
+            "message": "Failed to save found item due to an unexpected server error"
         }), 500
 
     finally:
