@@ -8,6 +8,8 @@ def get_item_text(item):
     fields = [
         "item_name",
         "category",
+        "brand",
+        "colour",
         "description",
         "distinguishing_features"
     ]
