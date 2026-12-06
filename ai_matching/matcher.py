@@ -22,6 +22,7 @@ def get_item_text(item):
 
 
 def calculate_match(lost_item, found_item):
+
     lost_text = get_item_text(lost_item)
     found_text = get_item_text(found_item)
 
@@ -44,8 +45,13 @@ def calculate_match(lost_item, found_item):
         found_item.get("found_date")
     )
 
-    # Use only available scores.
-    scores = [(text_score, 70)]
+    scores = []
+
+    if text_score is not None:
+        scores.append((text_score, 40))
+
+    if image_score is not None:
+        scores.append((image_score, 30))
 
     if location_score is not None:
         scores.append((location_score, 15))
@@ -53,11 +59,16 @@ def calculate_match(lost_item, found_item):
     if date_score is not None:
         scores.append((date_score, 15))
 
-    total_weight = sum(weight for score, weight in scores)
+    if not scores:
+        overall_score = 0.0
+    else:
+        total_weight = sum(
+            weight for score, weight in scores
+        )
 
-    overall_score = sum(
-        score * weight for score, weight in scores
-    ) / total_weight
+        overall_score = sum(
+            score * weight for score, weight in scores
+        ) / total_weight
 
     overall_score = round(overall_score, 2)
 
@@ -72,11 +83,20 @@ def calculate_match(lost_item, found_item):
         f"Text similarity: {text_score}%"
     ]
 
+    if image_score is not None:
+        details.append(
+            f"Image similarity: {image_score}%"
+        )
+
     if location_score is not None:
-        details.append(f"Location similarity: {location_score}%")
+        details.append(
+            f"Location similarity: {location_score}%"
+        )
 
     if date_score is not None:
-        details.append(f"Date similarity: {date_score}%")
+        details.append(
+            f"Date similarity: {date_score}%"
+        )
 
     return {
         "text_similarity": text_score,
