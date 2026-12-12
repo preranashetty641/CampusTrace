@@ -1,4 +1,9 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://campustrace-fr4j.onrender.com"
+).replace(/\/$/, "");
+
+const SESSION_STORAGE_KEY = "campustrace_user_session";
 
 export class ApiError extends Error {
   constructor(message, status = 0, payload = null) {
@@ -9,28 +14,48 @@ export class ApiError extends Error {
   }
 }
 
+function getAuthToken() {
+  try {
+    const storedUser = localStorage.getItem(SESSION_STORAGE_KEY);
+
+    if (!storedUser) return null;
+
+    const user = JSON.parse(storedUser);
+    return user && user.token ? user.token : null;
+  } catch {
+    return null;
+  }
+}
+
 async function request(path, options = {}) {
-  const url = `${API_BASE}${path}`;
+  const url = API_BASE + path;
+  const token = getAuthToken();
+
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
   const headers = {
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(!isFormData && options.body
+      ? { "Content-Type": "application/json" }
+      : {}),
+    ...(token ? { Authorization: "Bearer " + token } : {}),
     ...options.headers,
   };
 
   let response;
+
   try {
-    response = await fetch(url, {
-      ...options,
-      headers,
-    });
+    response = await fetch(url, { ...options, headers });
   } catch {
     throw new ApiError(
-      "Unable to reach the CampusTrace backend server (port 5000). Verify Flask is running.",
+      "Unable to reach the CampusTrace backend server. Please try again.",
       0
     );
   }
 
   let data = null;
   const contentType = response.headers.get("content-type") || "";
+
   if (contentType.includes("application/json")) {
     try {
       data = await response.json();
@@ -41,10 +66,11 @@ async function request(path, options = {}) {
 
   if (!response.ok || (data && data.success === false)) {
     const message =
-      data?.message ||
+      (data && data.message) ||
       (!data && response.status >= 500
-        ? `Backend API on port 5000 is unreachable or returned an empty HTTP ${response.status} response.`
-        : `Request failed with status ${response.status}`);
+        ? "Backend API returned HTTP " + response.status + "."
+        : "Request failed with status " + response.status);
+
     throw new ApiError(message, response.status, data);
   }
 
@@ -53,6 +79,7 @@ async function request(path, options = {}) {
 
 export function normalizeItem(raw, type) {
   const isLost = type === "lost";
+
   const recordId = isLost
     ? raw.lost_item_id ?? raw.item_id ?? raw.id
     : raw.found_item_id ?? raw.item_id ?? raw.id;
@@ -63,7 +90,10 @@ export function normalizeItem(raw, type) {
     type,
     eventDate: isLost ? raw.lost_date : raw.found_date,
     eventTime: isLost ? raw.lost_time : raw.found_time,
-    displayCode: `${isLost ? "L" : "F"}-${String(recordId ?? 0).padStart(4, "0")}`,
+    displayCode:
+      (isLost ? "L" : "F") +
+      "-" +
+      String(recordId ?? 0).padStart(4, "0"),
   };
 }
 
@@ -115,6 +145,36 @@ export const api = {
     return request("/api/items/found", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+
+  uploadItemImage({ item_type, item_id, image }) {
+    const formData = new FormData();
+    formData.append("image", image);
+
+    const uploadUrl =
+      "/api/items/" + item_type + "/" + item_id + "/image";
+
+    return request(uploadUrl, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  createMatch({ lost_item_id, found_item_id }) {
+    return request("/api/matches", {
+      method: "POST",
+      body: JSON.stringify({
+        lost_item_id,
+        found_item_id,
+      }),
+    });
+  },
+
+  updateMatchDecision({ match_id, decision }) {
+    return request("/api/matches/" + match_id + "/decision", {
+      method: "PATCH",
+      body: JSON.stringify({ decision }),
     });
   },
 };
