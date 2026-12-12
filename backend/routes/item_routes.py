@@ -1,7 +1,11 @@
 
+import os
 import uuid
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+
+import cloudinary
+import cloudinary.uploader
 
 from flask import Blueprint, jsonify, request, send_from_directory
 from mysql.connector import Error as MySQLError, errorcode
@@ -32,19 +36,24 @@ def serialize_items(items):
                 hours, remainder = divmod(total_seconds, 3600)
                 minutes, seconds = divmod(remainder, 60)
                 item[key] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
             elif isinstance(value, (datetime, date, time)):
                 item[key] = value.isoformat()
+
     return items
 
 
 def attach_image_urls(items):
-    """Convert stored relative image paths into browser-accessible URLs."""
+    """Convert stored image paths or Cloudinary URLs into browser-accessible URLs."""
     for item in items:
         image_path = item.get("image_path")
 
         if image_path:
-            filename = Path(image_path).name
-            item["image_url"] = f"/api/items/images/{filename}"
+            if image_path.startswith(("https://", "http://")):
+                item["image_url"] = image_path
+            else:
+                filename = Path(image_path).name
+                item["image_url"] = f"/api/items/images/{filename}"
         else:
             item["image_url"] = None
 
@@ -105,7 +114,10 @@ def get_all_items():
             FROM lost_items li
             ORDER BY li.created_at DESC
         """)
-        lost_items = attach_image_urls(serialize_items(cursor.fetchall()))
+
+        lost_items = attach_image_urls(
+            serialize_items(cursor.fetchall())
+        )
 
         cursor.execute("""
             SELECT fi.*,
@@ -119,7 +131,10 @@ def get_all_items():
             FROM found_items fi
             ORDER BY fi.created_at DESC
         """)
-        found_items = attach_image_urls(serialize_items(cursor.fetchall()))
+
+        found_items = attach_image_urls(
+            serialize_items(cursor.fetchall())
+        )
 
         return jsonify({
             "success": True,
@@ -166,7 +181,9 @@ def get_lost_items():
             ORDER BY li.created_at DESC
         """)
 
-        items = attach_image_urls(serialize_items(cursor.fetchall()))
+        items = attach_image_urls(
+            serialize_items(cursor.fetchall())
+        )
 
         return jsonify({
             "success": True,
@@ -220,7 +237,9 @@ def get_found_items():
             ORDER BY fi.created_at DESC
         """)
 
-        items = attach_image_urls(serialize_items(cursor.fetchall()))
+        items = attach_image_urls(
+            serialize_items(cursor.fetchall())
+        )
 
         return jsonify({
             "success": True,
@@ -276,7 +295,9 @@ def report_lost_item():
 
     _, brand, _ = validate_optional_string(data, "brand")
     _, colour, _ = validate_optional_string(data, "colour")
-    _, lost_time, _ = validate_optional_time(data.get("lost_time"), "lost_time")
+    _, lost_time, _ = validate_optional_time(
+        data.get("lost_time"), "lost_time"
+    )
     _, private_features, _ = validate_optional_string(
         data, "distinguishing_features"
     )
@@ -388,7 +409,9 @@ def report_found_item():
 
     _, brand, _ = validate_optional_string(data, "brand")
     _, colour, _ = validate_optional_string(data, "colour")
-    _, found_time, _ = validate_optional_time(data.get("found_time"), "found_time")
+    _, found_time, _ = validate_optional_time(
+        data.get("found_time"), "found_time"
+    )
     _, private_features, _ = validate_optional_string(
         data, "distinguishing_features"
     )
@@ -474,7 +497,7 @@ def report_found_item():
 
 @item_bp.route("/images/<path:filename>", methods=["GET"])
 def get_item_image(filename):
-    """Serve an uploaded item image securely."""
+    """Serve older images stored on the local server."""
     upload_dir = Path(__file__).resolve().parents[1] / "uploads" / "items"
 
     return send_from_directory(
@@ -487,7 +510,7 @@ def get_item_image(filename):
 @item_bp.route("/<item_type>/<int:item_id>/image", methods=["POST"])
 @token_required
 def upload_item_image(item_type, item_id):
-    """Upload an image for a lost or found item and save its path."""
+    """Upload an item image to Cloudinary and save its URL."""
 
     if item_type not in ("lost", "found"):
         return jsonify({
@@ -526,9 +549,9 @@ def upload_item_image(item_type, item_id):
         }), 400
 
     allowed_formats = {
-        "JPEG": ".jpg",
-        "PNG": ".png",
-        "WEBP": ".webp"
+        "JPEG": "jpg",
+        "PNG": "png",
+        "WEBP": "webp"
     }
 
     if image_format not in allowed_formats:
@@ -536,6 +559,23 @@ def upload_item_image(item_type, item_id):
             "success": False,
             "message": "Only JPG, PNG, and WEBP images are allowed"
         }), 400
+
+    cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
+    api_key = os.getenv("CLOUDINARY_API_KEY")
+    api_secret = os.getenv("CLOUDINARY_API_SECRET")
+
+    if not all([cloud_name, api_key, api_secret]):
+        return jsonify({
+            "success": False,
+            "message": "Cloudinary configuration is missing"
+        }), 503
+
+    cloudinary.config(
+        cloud_name=cloud_name,
+        api_key=api_key,
+        api_secret=api_secret,
+        secure=True
+    )
 
     table = "lost_items" if item_type == "lost" else "found_items"
     id_column = "lost_item_id" if item_type == "lost" else "found_item_id"
@@ -549,7 +589,7 @@ def upload_item_image(item_type, item_id):
         }), 503
 
     cursor = connection.cursor(dictionary=True)
-    saved_path = None
+    cloudinary_public_id = None
 
     try:
         cursor.execute(
@@ -571,30 +611,35 @@ def upload_item_image(item_type, item_id):
                 "message": "You can only upload images for your own reports"
             }), 403
 
-        upload_dir = Path(__file__).resolve().parents[1] / "uploads" / "items"
-        upload_dir.mkdir(parents=True, exist_ok=True)
+        uploaded_file.stream.seek(0)
 
-        extension = allowed_formats[image_format]
-        filename = f"{item_type}_{item_id}_{uuid.uuid4().hex}{extension}"
+        cloudinary_public_id = (
+            f"campustrace/items/{item_type}_{item_id}_{uuid.uuid4().hex}"
+        )
 
-        saved_path = upload_dir / filename
-        uploaded_file.save(str(saved_path))
+        upload_result = cloudinary.uploader.upload(
+            uploaded_file.stream,
+            public_id=cloudinary_public_id,
+            resource_type="image",
+            allowed_formats=["jpg", "jpeg", "png", "webp"],
+            overwrite=False
+        )
 
-        relative_path = f"uploads/items/{filename}"
+        image_url = upload_result["secure_url"]
 
         if item_type == "lost":
             cursor.execute(
                 """INSERT INTO item_images
                 (lost_item_id, found_item_id, image_path)
                 VALUES (%s, NULL, %s)""",
-                (item_id, relative_path)
+                (item_id, image_url)
             )
         else:
             cursor.execute(
                 """INSERT INTO item_images
                 (lost_item_id, found_item_id, image_path)
                 VALUES (NULL, %s, %s)""",
-                (item_id, relative_path)
+                (item_id, image_url)
             )
 
         image_id = cursor.lastrowid
@@ -606,15 +651,22 @@ def upload_item_image(item_type, item_id):
             "image_id": image_id,
             "item_type": item_type,
             "item_id": item_id,
-            "image_path": relative_path
+            "image_path": image_url,
+            "image_url": image_url
         }), 201
 
     except MySQLError as error:
         connection.rollback()
         print("Item image database error:", error)
 
-        if saved_path and saved_path.exists():
-            saved_path.unlink()
+        if cloudinary_public_id:
+            try:
+                cloudinary.uploader.destroy(
+                    cloudinary_public_id,
+                    resource_type="image"
+                )
+            except Exception as cleanup_error:
+                print("Cloudinary cleanup error:", cleanup_error)
 
         return jsonify({
             "success": False,
@@ -625,8 +677,14 @@ def upload_item_image(item_type, item_id):
         connection.rollback()
         print("Item image upload error:", error)
 
-        if saved_path and saved_path.exists():
-            saved_path.unlink()
+        if cloudinary_public_id:
+            try:
+                cloudinary.uploader.destroy(
+                    cloudinary_public_id,
+                    resource_type="image"
+                )
+            except Exception as cleanup_error:
+                print("Cloudinary cleanup error:", cleanup_error)
 
         return jsonify({
             "success": False,

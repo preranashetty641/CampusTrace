@@ -1,44 +1,49 @@
-
 from pathlib import Path
+from urllib.parse import urlparse
 
 from utils.db_connection import get_db_connection
 
 
-# Backend directory
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-
-# All uploaded item images must be inside this directory
 UPLOADS_DIR = (BACKEND_DIR / "uploads").resolve()
 
 
-def resolve_image_path(relative_path):
+def resolve_image_path(image_path):
     """
-    Convert a relative database image path into an absolute
-    server-side path.
-
-    Example:
-    uploads/items/lost_1_photo.jpg
+    Support Cloudinary HTTPS URLs and existing local image paths.
     """
 
-    if not relative_path:
+    if not image_path:
         return None
 
     try:
-        relative_path = Path(relative_path)
+        image_path = str(image_path).strip()
 
-        # Only relative paths are accepted
+        # Allow trusted Cloudinary image URLs.
+        parsed_url = urlparse(image_path)
+
+        if parsed_url.scheme == "https":
+            if parsed_url.hostname == "res.cloudinary.com":
+                return image_path
+            return None
+
+        # Reject other absolute URLs.
+        if parsed_url.scheme or parsed_url.netloc:
+            return None
+
+        relative_path = Path(image_path)
+
         if relative_path.is_absolute():
             return None
 
         absolute_path = (BACKEND_DIR / relative_path).resolve()
 
-        # Prevent paths from escaping the uploads directory
+        # Ensure local images remain inside uploads.
         try:
             absolute_path.relative_to(UPLOADS_DIR)
         except ValueError:
             return None
 
-        # Return only an existing image file
         if absolute_path.is_file():
             return str(absolute_path)
 
@@ -49,9 +54,6 @@ def resolve_image_path(relative_path):
 
 
 def get_item_image_path(cursor, item_id, item_type):
-    """
-    Retrieve the latest image path for a lost or found item.
-    """
 
     if item_type == "lost":
         query = """
@@ -86,14 +88,6 @@ def get_item_image_path(cursor, item_id, item_type):
 
 
 def get_item_pair_for_matching(lost_item_id, found_item_id):
-    """
-    Retrieve lost and found item details for internal AI matching.
-
-    Private distinguishing features are used internally only.
-    Image paths are retrieved from item_images.
-
-    Image matching remains optional.
-    """
 
     connection = get_db_connection()
 
@@ -105,7 +99,6 @@ def get_item_pair_for_matching(lost_item_id, found_item_id):
     try:
         cursor = connection.cursor(dictionary=True)
 
-        # Retrieve lost item
         cursor.execute("""
             SELECT
                 li.lost_item_id,
@@ -126,7 +119,6 @@ def get_item_pair_for_matching(lost_item_id, found_item_id):
 
         lost_item = cursor.fetchone()
 
-        # Retrieve found item
         cursor.execute("""
             SELECT
                 fi.found_item_id,
@@ -150,17 +142,12 @@ def get_item_pair_for_matching(lost_item_id, found_item_id):
         if lost_item is None or found_item is None:
             return None
 
-        # Retrieve optional image paths
         lost_item["image_path"] = get_item_image_path(
-            cursor,
-            lost_item_id,
-            "lost"
+            cursor, lost_item_id, "lost"
         )
 
         found_item["image_path"] = get_item_image_path(
-            cursor,
-            found_item_id,
-            "found"
+            cursor, found_item_id, "found"
         )
 
         return {
