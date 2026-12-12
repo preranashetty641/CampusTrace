@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { AlertCircle, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { api } from "../services/api";
@@ -21,6 +22,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
     setError("");
 
     const trimmedEmail = email.trim().toLowerCase();
+
     if (!trimmedEmail) {
       setError("Please enter your email address.");
       return;
@@ -31,6 +33,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
         setError("Please enter your full name.");
         return;
       }
+
       if (password.length < 8) {
         setError("Password must be at least 8 characters long.");
         return;
@@ -41,6 +44,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
     }
 
     setSubmitting(true);
+
     try {
       if (mode === "register") {
         const res = await api.registerUser({
@@ -48,17 +52,20 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
           email: trimmedEmail,
           password,
         });
+
         onAuthenticated({
           user_id: res.user.user_id,
           full_name: res.user.full_name,
           email: res.user.email,
           role: res.user.role || "user",
+          token: res.user.token,
         });
       } else {
         const res = await api.loginUser({
           email: trimmedEmail,
           password,
         });
+
         onAuthenticated(res.user);
       }
     } catch (err) {
@@ -93,6 +100,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
           >
             Sign In
           </button>
+
           <button
             type="button"
             role="tab"
@@ -106,8 +114,17 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
 
         <form className="auth-body" onSubmit={handleSubmit} noValidate>
           <div style={{ marginBottom: "20px" }}>
-            <h1 style={{ margin: 0, fontSize: "19px", fontWeight: 700, letterSpacing: "-0.02em" }}>
-              {mode === "login" ? "Sign in to CampusTrace" : "Create your account"}
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "19px",
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+              }}
+            >
+              {mode === "login"
+                ? "Sign in to CampusTrace"
+                : "Create your account"}
             </h1>
           </div>
 
@@ -122,7 +139,13 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
             </div>
           )}
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "15px",
+            }}
+          >
             {mode === "register" && (
               <div className="field">
                 <label className="field-label" htmlFor="auth-fullname">
@@ -130,6 +153,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
                     Full Name <span className="field-required">*</span>
                   </span>
                 </label>
+
                 <input
                   id="auth-fullname"
                   type="text"
@@ -149,6 +173,7 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
                   Email Address <span className="field-required">*</span>
                 </span>
               </label>
+
               <input
                 id="auth-email"
                 type="email"
@@ -166,10 +191,12 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
                 <span>
                   Password <span className="field-required">*</span>
                 </span>
+
                 {mode === "register" && (
                   <span className="field-hint">Min. 8 characters</span>
                 )}
               </label>
+
               <div className="input-with-action">
                 <input
                   id="auth-password"
@@ -178,9 +205,14 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
                   placeholder="Enter password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  autoComplete={
+                    mode === "register"
+                      ? "new-password"
+                      : "current-password"
+                  }
                   required
                 />
+
                 <button
                   type="button"
                   className="input-action-btn"
@@ -196,7 +228,11 @@ export function AuthView({ initialMode = "login", onAuthenticated, onCancel }) {
               type="submit"
               className="btn btn-primary"
               disabled={submitting}
-              style={{ marginTop: "6px", width: "100%", height: "40px" }}
+              style={{
+                marginTop: "6px",
+                width: "100%",
+                height: "40px",
+              }}
             >
               {submitting
                 ? mode === "login"

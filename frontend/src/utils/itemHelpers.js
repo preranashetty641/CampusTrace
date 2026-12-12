@@ -1,3 +1,4 @@
+
 export const ITEM_CATEGORIES = [
   "Electronics",
   "ID Cards & Documents",
@@ -75,7 +76,11 @@ function tokenize(text) {
 }
 
 export function findPotentialMatches(targetItem, candidateItems, limit = 3) {
-  if (!targetItem || !Array.isArray(candidateItems) || candidateItems.length === 0) {
+  if (
+    !targetItem ||
+    !Array.isArray(candidateItems) ||
+    candidateItems.length === 0
+  ) {
     return [];
   }
 
@@ -85,6 +90,7 @@ export function findPotentialMatches(targetItem, candidateItems, limit = 3) {
   ]);
 
   return candidateItems
+    .filter((candidate) => candidate && candidate.recordId != null)
     .map((candidate) => {
       let score = 0;
       const reasons = [];
@@ -119,27 +125,38 @@ export function findPotentialMatches(targetItem, candidateItems, limit = 3) {
       if (targetItem.location && candidate.location) {
         const aLoc = targetItem.location.toLowerCase();
         const bLoc = candidate.location.toLowerCase();
-        if (aLoc === bLoc || aLoc.includes(bLoc) || bLoc.includes(aLoc)) {
+
+        if (
+          aLoc === bLoc ||
+          aLoc.includes(bLoc) ||
+          bLoc.includes(aLoc)
+        ) {
           score += 15;
           reasons.push("Matching location");
         }
       }
 
-      const candTokens = tokenize(
+      const candidateTokens = tokenize(
         `${candidate.item_name} ${candidate.description}`
       );
+
       let overlap = 0;
-      for (const token of candTokens) {
+
+      for (const token of candidateTokens) {
         if (targetTokens.has(token)) overlap += 1;
       }
+
       if (overlap > 0) {
         score += Math.min(overlap * 8, 25);
         reasons.push(`${overlap} keyword match${overlap > 1 ? "es" : ""}`);
       }
 
+      if (reasons.length === 0) {
+        reasons.push("Available report for AI comparison");
+      }
+
       return { item: candidate, score, reasons };
     })
-    .filter((entry) => entry.score >= 35)
     .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+    .slice(0, Math.max(1, limit));
 }

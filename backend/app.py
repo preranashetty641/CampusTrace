@@ -1,3 +1,4 @@
+
 from flask import Flask, jsonify
 from flask_cors import CORS
 from config import Config
@@ -5,6 +6,8 @@ from config import Config
 from routes.main_routes import main_bp
 from routes.user_routes import user_bp
 from routes.item_routes import item_bp
+from routes.matching_routes import matching_bp
+
 from utils.db_connection import ensure_database_schema
 
 
@@ -29,22 +32,35 @@ def create_app():
     app.register_blueprint(main_bp)
     app.register_blueprint(user_bp)
     app.register_blueprint(item_bp)
+    app.register_blueprint(matching_bp)
 
     @app.errorhandler(400)
     def bad_request(_error):
-        return jsonify({"success": False, "message": "Bad request"}), 400
+        return jsonify({
+            "success": False,
+            "message": "Bad request"
+        }), 400
 
     @app.errorhandler(404)
     def not_found(_error):
-        return jsonify({"success": False, "message": "Requested endpoint not found"}), 404
+        return jsonify({
+            "success": False,
+            "message": "Requested endpoint not found"
+        }), 404
 
     @app.errorhandler(405)
     def method_not_allowed(_error):
-        return jsonify({"success": False, "message": "HTTP method not allowed for this endpoint"}), 405
+        return jsonify({
+            "success": False,
+            "message": "HTTP method not allowed for this endpoint"
+        }), 405
 
     @app.errorhandler(500)
     def internal_server_error(_error):
-        return jsonify({"success": False, "message": "Internal server error"}), 500
+        return jsonify({
+            "success": False,
+            "message": "Internal server error"
+        }), 500
 
     return app
 

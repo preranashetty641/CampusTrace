@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -29,24 +30,31 @@ export function RegistryView({
 
   const scopedLost = useMemo(() => {
     if (!userFilterId) return lostItems;
-    return lostItems.filter((item) => Number(item.user_id) === Number(userFilterId));
+    return lostItems.filter(
+      (item) => Number(item.user_id) === Number(userFilterId)
+    );
   }, [lostItems, userFilterId]);
 
   const scopedFound = useMemo(() => {
     if (!userFilterId) return foundItems;
-    return foundItems.filter((item) => Number(item.user_id) === Number(userFilterId));
+    return foundItems.filter(
+      (item) => Number(item.user_id) === Number(userFilterId)
+    );
   }, [foundItems, userFilterId]);
 
   const allCategories = useMemo(() => {
     const set = new Set();
+
     [...scopedLost, ...scopedFound].forEach((item) => {
       if (item.category) set.add(item.category);
     });
+
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [scopedLost, scopedFound]);
 
   const filteredItems = useMemo(() => {
     let combined = [];
+
     if (typeFilter === "all") {
       combined = [...scopedLost, ...scopedFound];
     } else if (typeFilter === "lost") {
@@ -56,10 +64,13 @@ export function RegistryView({
     }
 
     if (categoryFilter !== "all") {
-      combined = combined.filter((item) => item.category === categoryFilter);
+      combined = combined.filter(
+        (item) => item.category === categoryFilter
+      );
     }
 
     const q = query.trim().toLowerCase();
+
     if (q) {
       combined = combined.filter((item) => {
         const haystack = [
@@ -74,6 +85,7 @@ export function RegistryView({
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
+
         return haystack.includes(q);
       });
     }
@@ -81,17 +93,27 @@ export function RegistryView({
     combined.sort((a, b) => {
       const aDate = a.created_at || a.eventDate || "";
       const bDate = b.created_at || b.eventDate || "";
+
       if (sortOrder === "oldest") {
         return aDate.localeCompare(bDate);
       }
+
       if (sortOrder === "event") {
         return (b.eventDate || "").localeCompare(a.eventDate || "");
       }
+
       return bDate.localeCompare(aDate);
     });
 
     return combined;
-  }, [scopedLost, scopedFound, typeFilter, categoryFilter, query, sortOrder]);
+  }, [
+    scopedLost,
+    scopedFound,
+    typeFilter,
+    categoryFilter,
+    query,
+    sortOrder,
+  ]);
 
   return (
     <section>
@@ -103,15 +125,22 @@ export function RegistryView({
         <div className="registry-intro-aside">
           <div className="registry-stats" aria-label="Report totals">
             <div className="registry-stat">
-              <span className="registry-stat-number">{scopedLost.length}</span>
+              <span className="registry-stat-number">
+                {scopedLost.length}
+              </span>
               <span className="registry-stat-label">Lost reports</span>
             </div>
+
             <span className="registry-stat-divider" aria-hidden="true" />
+
             <div className="registry-stat">
-              <span className="registry-stat-number">{scopedFound.length}</span>
+              <span className="registry-stat-number">
+                {scopedFound.length}
+              </span>
               <span className="registry-stat-label">Found reports</span>
             </div>
           </div>
+
           <div className="page-actions">
             <button
               type="button"
@@ -121,6 +150,7 @@ export function RegistryView({
               <Plus size={15} />
               Report a lost item
             </button>
+
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -142,8 +172,13 @@ export function RegistryView({
               <p className="banner-text">{error}</p>
             </div>
           </div>
+
           <div className="banner-actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onRefresh}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onRefresh}
+            >
               Retry
             </button>
           </div>
@@ -152,30 +187,42 @@ export function RegistryView({
 
       <div className="panel">
         <div className="toolbar">
-          <div className="segmented" role="tablist" aria-label="Filter by report type">
+          <div
+            className="segmented"
+            role="tablist"
+            aria-label="Filter by report type"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={typeFilter === "all"}
-              className={`segmented-btn ${typeFilter === "all" ? "active" : ""}`}
+              className={`segmented-btn ${
+                typeFilter === "all" ? "active" : ""
+              }`}
               onClick={() => setTypeFilter("all")}
             >
               All <span className="mono">{scopedLost.length + scopedFound.length}</span>
             </button>
+
             <button
               type="button"
               role="tab"
               aria-selected={typeFilter === "lost"}
-              className={`segmented-btn ${typeFilter === "lost" ? "active" : ""}`}
+              className={`segmented-btn ${
+                typeFilter === "lost" ? "active" : ""
+              }`}
               onClick={() => setTypeFilter("lost")}
             >
               Lost <span className="mono">{scopedLost.length}</span>
             </button>
+
             <button
               type="button"
               role="tab"
               aria-selected={typeFilter === "found"}
-              className={`segmented-btn ${typeFilter === "found" ? "active" : ""}`}
+              className={`segmented-btn ${
+                typeFilter === "found" ? "active" : ""
+              }`}
               onClick={() => setTypeFilter("found")}
             >
               Found <span className="mono">{scopedFound.length}</span>
@@ -185,6 +232,7 @@ export function RegistryView({
           <div className="toolbar-controls">
             <div className="search-box">
               <Search size={14} className="search-icon" />
+
               <input
                 type="search"
                 className="input input-search"
@@ -202,6 +250,7 @@ export function RegistryView({
               aria-label="Filter by category"
             >
               <option value="all">All categories</option>
+
               {allCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -231,19 +280,28 @@ export function RegistryView({
               <RefreshCw size={14} />
             </button>
 
-            <div className="view-toggle" role="group" aria-label="Display layout">
+            <div
+              className="view-toggle"
+              role="group"
+              aria-label="Display layout"
+            >
               <button
                 type="button"
-                className={`view-toggle-btn ${viewMode === "table" ? "active" : ""}`}
+                className={`view-toggle-btn ${
+                  viewMode === "table" ? "active" : ""
+                }`}
                 onClick={() => setViewMode("table")}
                 title="Table view"
                 aria-label="Table view"
               >
                 <List size={15} />
               </button>
+
               <button
                 type="button"
-                className={`view-toggle-btn ${viewMode === "cards" ? "active" : ""}`}
+                className={`view-toggle-btn ${
+                  viewMode === "cards" ? "active" : ""
+                }`}
                 onClick={() => setViewMode("cards")}
                 title="Card view"
                 aria-label="Card view"
@@ -257,13 +315,16 @@ export function RegistryView({
         {loading && filteredItems.length === 0 ? (
           <div className="empty-state">
             <p className="empty-title">Loading registry...</p>
-            <p className="empty-desc">Fetching active lost and found reports.</p>
+            <p className="empty-desc">
+              Fetching active lost and found reports.
+            </p>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">
               <Inbox size={18} />
             </div>
+
             <h3 className="empty-title">
               {query || categoryFilter !== "all" || typeFilter !== "all"
                 ? "No matching reports"
@@ -271,11 +332,13 @@ export function RegistryView({
                 ? "No reports submitted yet"
                 : "No items reported yet"}
             </h3>
+
             <p className="empty-desc">
               {query || categoryFilter !== "all" || typeFilter !== "all"
                 ? "Try adjusting your search or clearing active filters."
                 : "Lost and found items submitted on campus will appear here."}
             </p>
+
             {(query || categoryFilter !== "all" || typeFilter !== "all") && (
               <button
                 type="button"
@@ -303,6 +366,7 @@ export function RegistryView({
                   <th>Date</th>
                 </tr>
               </thead>
+
               <tbody>
                 {filteredItems.map((item) => (
                   <tr
@@ -317,33 +381,101 @@ export function RegistryView({
                     }}
                   >
                     <td>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
-                        <span className={`badge ${item.type === "lost" ? "badge-lost" : "badge-found"}`}>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "4px",
+                          alignItems: "flex-start",
+                        }}
+                      >
+                        <span
+                          className={`badge ${
+                            item.type === "lost" ? "badge-lost" : "badge-found"
+                          }`}
+                        >
                           <span className="badge-dot" aria-hidden="true" />
                           {item.type === "lost" ? "Lost" : "Found"}
                         </span>
-                        <span className="mono" style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: "11.5px",
+                            color: "var(--ink-muted)",
+                          }}
+                        >
                           #{item.displayCode}
                         </span>
                       </div>
                     </td>
+
                     <td>
-                      <span className="item-cell-title">{item.item_name}</span>
-                      <span className="item-cell-desc">{item.description}</span>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px",
+                          minWidth: "180px",
+                        }}
+                      >
+                        {item.image_url && (
+                          <img
+                            src={item.image_url}
+                            alt={item.item_name || "Reported item"}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                            style={{
+                              width: "64px",
+                              height: "64px",
+                              objectFit: "cover",
+                              borderRadius: "8px",
+                              border: "1px solid var(--border)",
+                              flexShrink: 0,
+                            }}
+                          />
+                        )}
+
+                        <div style={{ minWidth: 0 }}>
+                          <span className="item-cell-title">
+                            {item.item_name}
+                          </span>
+
+                          <span className="item-cell-desc">
+                            {item.description}
+                          </span>
+                        </div>
+                      </div>
                     </td>
+
                     <td>
-                      <span className="badge badge-neutral">{item.category}</span>
+                      <span className="badge badge-neutral">
+                        {item.category}
+                      </span>
                     </td>
+c
                     <td>
-                      <div className="item-meta-line">{item.brand || "—"}</div>
-                      <div className="item-meta-sub">{item.colour || "—"}</div>
+                      <div className="item-meta-line">
+                        {item.brand || "—"}
+                      </div>
+                      <div className="item-meta-sub">
+                        {item.colour || "—"}
+                      </div>
                     </td>
+
                     <td>
                       <div className="item-meta-line">{item.location}</div>
                     </td>
+
                     <td className="tabular">
-                      <div className="item-meta-line">{formatDate(item.eventDate)}</div>
-                      <div className="item-meta-sub">{formatTime(item.eventTime)}</div>
+                      <div className="item-meta-line">
+                        {formatDate(item.eventDate)}
+                      </div>
+                      <div className="item-meta-sub">
+                        {formatTime(item.eventTime)}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -359,19 +491,69 @@ export function RegistryView({
                 className="item-card"
                 onClick={() => onSelectItem(item)}
               >
+                {item.image_url ? (
+                  <img
+                    src={item.image_url}
+                    alt={item.item_name || "Reported item"}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                    style={{
+                      width: "100%",
+                      height: "180px",
+                      objectFit: "cover",
+                      borderRadius: "10px",
+                      marginBottom: "12px",
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: "100%",
+                      height: "100px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "var(--surface-muted, #f3f0e9)",
+                      borderRadius: "10px",
+                      marginBottom: "12px",
+                      color: "var(--ink-muted)",
+                      fontSize: "13px",
+                    }}
+                  >
+                    No image uploaded
+                  </div>
+                )}
+
                 <div className="item-card-top">
-                  <span className={`badge ${item.type === "lost" ? "badge-lost" : "badge-found"}`}>
+                  <span
+                    className={`badge ${
+                      item.type === "lost" ? "badge-lost" : "badge-found"
+                    }`}
+                  >
                     <span className="badge-dot" aria-hidden="true" />
                     {item.type === "lost" ? "Lost" : "Found"}
                   </span>
-                  <span className="mono" style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "11.5px",
+                      color: "var(--ink-muted)",
+                    }}
+                  >
                     #{item.displayCode}
                   </span>
                 </div>
 
                 <div>
                   <h3 className="item-card-title">{item.item_name}</h3>
-                  <p className="item-card-desc" style={{ marginTop: "4px" }}>
+
+                  <p
+                    className="item-card-desc"
+                    style={{ marginTop: "4px" }}
+                  >
                     {item.description}
                   </p>
                 </div>
@@ -383,9 +565,16 @@ export function RegistryView({
                 </div>
 
                 <div className="item-card-footer">
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span
+                    style={{
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {item.location}
                   </span>
+
                   <span className="tabular" style={{ flexShrink: 0 }}>
                     {formatDate(item.eventDate)}
                   </span>

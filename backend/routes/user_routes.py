@@ -1,7 +1,17 @@
+
 from flask import Blueprint, jsonify, request
 from mysql.connector import Error as MySQLError, errorcode
-from utils.db_connection import format_mysql_error, get_db_connection_with_error
-from utils.auth_utils import hash_password, verify_password
+
+from utils.db_connection import (
+    format_mysql_error,
+    get_db_connection_with_error
+)
+from utils.auth_utils import (
+    hash_password,
+    verify_password,
+    generate_auth_token
+)
+
 
 user_bp = Blueprint(
     "users",
@@ -74,12 +84,17 @@ def register_user():
         password_hash = hash_password(password)
 
         cursor.execute(
-            "INSERT INTO users (full_name, email, password_hash) VALUES (%s, %s, %s)",
+            """
+            INSERT INTO users (full_name, email, password_hash)
+            VALUES (%s, %s, %s)
+            """,
             (full_name, email, password_hash)
         )
 
-        connection.commit()
         user_id = cursor.lastrowid
+        connection.commit()
+
+        token = generate_auth_token(user_id)
 
         return jsonify({
             "success": True,
@@ -88,7 +103,8 @@ def register_user():
                 "user_id": user_id,
                 "full_name": full_name,
                 "email": email,
-                "role": "user"
+                "role": "user",
+                "token": token
             }
         }), 201
 
@@ -102,6 +118,7 @@ def register_user():
             }), 409
 
         print("Registration database error:", error)
+
         return jsonify({
             "success": False,
             "message": f"Registration failed: {format_mysql_error(error)}"
@@ -110,6 +127,7 @@ def register_user():
     except Exception as error:
         connection.rollback()
         print("Registration unexpected error:", error)
+
         return jsonify({
             "success": False,
             "message": "Registration failed due to an unexpected server error"
@@ -160,7 +178,17 @@ def login_user():
 
     try:
         cursor.execute(
-            "SELECT user_id, full_name, email, password_hash, role, account_status FROM users WHERE email = %s",
+            """
+            SELECT
+                user_id,
+                full_name,
+                email,
+                password_hash,
+                role,
+                account_status
+            FROM users
+            WHERE email = %s
+            """,
             (email,)
         )
 
@@ -178,6 +206,8 @@ def login_user():
                 "message": "Your account is not active"
             }), 403
 
+        token = generate_auth_token(user["user_id"])
+
         return jsonify({
             "success": True,
             "message": "Login successful",
@@ -185,12 +215,14 @@ def login_user():
                 "user_id": user["user_id"],
                 "full_name": user["full_name"],
                 "email": user["email"],
-                "role": user.get("role", "user")
+                "role": user.get("role", "user"),
+                "token": token
             }
         }), 200
 
     except MySQLError as error:
         print("Login database error:", error)
+
         return jsonify({
             "success": False,
             "message": f"Login failed: {format_mysql_error(error)}"
@@ -198,6 +230,7 @@ def login_user():
 
     except Exception as error:
         print("Login unexpected error:", error)
+
         return jsonify({
             "success": False,
             "message": "Login failed due to an unexpected server error"
