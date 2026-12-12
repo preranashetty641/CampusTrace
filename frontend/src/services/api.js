@@ -84,8 +84,14 @@ export function normalizeItem(raw, type) {
     ? raw.lost_item_id ?? raw.item_id ?? raw.id
     : raw.found_item_id ?? raw.item_id ?? raw.id;
 
+  const imageUrl =
+    raw.image_url && raw.image_url.startsWith("/")
+      ? API_BASE + raw.image_url
+      : raw.image_url;
+
   return {
     ...raw,
+    image_url: imageUrl,
     recordId,
     type,
     eventDate: isLost ? raw.lost_date : raw.found_date,
