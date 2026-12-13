@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   AlertCircle,
@@ -71,6 +70,10 @@ export function ReportFormView({
       return;
     }
 
+    if (imagePreview) {
+      URL.revokeObjectURL(imagePreview);
+    }
+
     setForm((prev) => ({ ...prev, image: file }));
     setImagePreview(URL.createObjectURL(file));
     setError("");
@@ -78,6 +81,7 @@ export function ReportFormView({
 
   function removeImage() {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
+
     setImagePreview("");
     setForm((prev) => ({ ...prev, image: null }));
 
@@ -156,8 +160,9 @@ export function ReportFormView({
         : response.found_item_id;
 
       let successMessage = response.message;
+      let imageUploadFailed = false;
 
-      // Upload the selected image after the report has been saved.
+      // Upload image after successfully creating the report.
       if (form.image) {
         try {
           await api.uploadItemImage({
@@ -168,14 +173,17 @@ export function ReportFormView({
 
           successMessage += " Image uploaded successfully.";
         } catch (imageError) {
+          imageUploadFailed = true;
+
           successMessage +=
-            ` However, image upload failed: ${imageError.message}`;
+            ` Your report was saved, but image upload failed: ${imageError.message}`;
         }
       }
 
       setCreatedRecord({
         code: `${isLost ? "L" : "F"}-${String(createdId ?? 0).padStart(4, "0")}`,
         message: successMessage,
+        imageUploadFailed,
       });
 
       await onSuccess?.();
@@ -261,15 +269,29 @@ export function ReportFormView({
       )}
 
       {createdRecord && (
-        <div className="banner banner-success">
+        <div
+          className={`banner ${
+            createdRecord.imageUploadFailed
+              ? "banner-warning"
+              : "banner-success"
+          }`}
+        >
           <div className="banner-content">
-            <CheckCircle2 size={16} className="banner-icon" />
+            {createdRecord.imageUploadFailed ? (
+              <AlertCircle size={16} className="banner-icon" />
+            ) : (
+              <CheckCircle2 size={16} className="banner-icon" />
+            )}
+
             <div>
               <span className="banner-title">
                 {createdRecord.message} · Reference #{createdRecord.code}
               </span>
+
               <p className="banner-text">
-                Your entry is now visible in the campus registry.
+                {createdRecord.imageUploadFailed
+                  ? "Your report is saved and visible in the registry, but its image needs to be uploaded separately."
+                  : "Your entry is now visible in the campus registry."}
               </p>
             </div>
           </div>
@@ -436,7 +458,13 @@ export function ReportFormView({
             />
 
             {imagePreview && (
-              <div style={{ marginTop: "12px", position: "relative", width: "fit-content" }}>
+              <div
+                style={{
+                  marginTop: "12px",
+                  position: "relative",
+                  width: "fit-content",
+                }}
+              >
                 <img
                   src={imagePreview}
                   alt="Selected item preview"
