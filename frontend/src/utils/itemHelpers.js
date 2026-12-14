@@ -12,15 +12,15 @@ export const ITEM_CATEGORIES = [
 ];
 
 export const CAMPUS_LOCATIONS = [
-  "Main Library",
-  "Student Union",
-  "Science & Engineering Hall",
-  "Computer Lab Block",
-  "Lecture Hall Complex",
-  "Cafeteria & Dining Hall",
-  "Sports Complex",
-  "Main Auditorium",
-  "Campus Shuttle Stop",
+  "Basic Science Block",
+  "Idea Lab",
+  "Department of CSE",
+  "Krishna Hostel",
+  "Sharavati Hostel",
+  "Canteen",
+  "Parking Area",
+  "Step Building",
+  "Library Sections",
 ];
 
 export function formatDate(value) {
